@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { AssetEntry } from "../lib/types";
 import { fetchAssetBlob } from "../lib/api";
 import { formatBytes } from "../lib/format";
@@ -18,42 +18,71 @@ export function AssetCard({
   onOpen: () => void;
   onCopy: () => void;
 }) {
+  const rootRef = useRef<HTMLElement | null>(null);
+  const [inView, setInView] = useState(false);
   const [thumb, setThumb] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
+    const el = rootRef.current;
+    if (!el) return;
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        if (entry?.isIntersecting) {
+          setInView(true);
+          io.disconnect();
+        }
+      },
+      { rootMargin: "200px 0px", threshold: 0.01 },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  useEffect(() => {
     let revoked: string | null = null;
     let cancelled = false;
+    const ac = new AbortController();
 
     async function load() {
-      if (asset.type !== "art") return;
+      if (!inView || asset.type !== "art") return;
       try {
-        const blob = await fetchAssetBlob(licenceKey, asset.path);
+        const blob = await fetchAssetBlob(licenceKey, asset.path, ac.signal);
         if (cancelled) return;
         const url = URL.createObjectURL(blob);
         revoked = url;
         setThumb(url);
-      } catch {
-        if (!cancelled) setFailed(true);
+      } catch (err) {
+        if (cancelled || (err instanceof DOMException && err.name === "AbortError")) return;
+        setFailed(true);
       }
     }
 
     void load();
     return () => {
       cancelled = true;
+      ac.abort();
       if (revoked) URL.revokeObjectURL(revoked);
     };
-  }, [asset.path, asset.type, licenceKey]);
+  }, [asset.path, asset.type, licenceKey, inView]);
 
   return (
-    <article className={`card ${selected ? "card--selected" : ""}`}>
+    <article
+      ref={rootRef}
+      className={`card ${selected ? "card--selected" : ""}`}
+    >
       <label className="card__check">
         <input
           type="checkbox"
           checked={selected}
-          onChange={(e) => onToggle(e.nativeEvent instanceof MouseEvent ? e.nativeEvent.shiftKey : false)}
+          onChange={(e) =>
+            onToggle(
+              e.nativeEvent instanceof MouseEvent
+                ? e.nativeEvent.shiftKey
+                : false,
+            )
+          }
           onClick={(e) => {
-            // Handle shift-click before React's onChange loses shift in some browsers.
             if (e.shiftKey) {
               e.preventDefault();
               onToggle(true);
@@ -67,14 +96,24 @@ export function AssetCard({
           <img src={thumb} alt="" loading="lazy" />
         ) : (
           <div className={`card__fallback ${asset.type}`}>
-            <span>{asset.type === "model" ? "ZIP" : failed ? "!" : "…"}</span>
+            <span>
+              {asset.type === "model"
+                ? "ZIP"
+                : failed
+                  ? "!"
+                  : inView
+                    ? "…"
+                    : "◇"}
+            </span>
             <strong>{asset.category || asset.type}</strong>
           </div>
         )}
       </button>
       <div className="card__body">
         <p className="card__meta">
-          {[asset.game, asset.category, asset.character].filter(Boolean).join(" · ")}
+          {[asset.game, asset.category, asset.character]
+            .filter(Boolean)
+            .join(" · ")}
         </p>
         <h3 title={asset.filename}>{asset.filename}</h3>
         <div className="card__row">

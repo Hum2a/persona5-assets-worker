@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { AssetEntry, Manifest } from "../lib/types";
 import { copyText, formatBytes } from "../lib/format";
 import {
@@ -28,6 +28,13 @@ export function SelectionTray({
   const [busy, setBusy] = useState<string | null>(null);
   const [progress, setProgress] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, []);
 
   const totalBytes = useMemo(
     () => entries.reduce((n, e) => n + e.bytes, 0),
@@ -46,11 +53,15 @@ export function SelectionTray({
 
   async function runDownload(zip: boolean) {
     if (!entries.length || busy) return;
+    abortRef.current?.abort();
+    const ac = new AbortController();
+    abortRef.current = ac;
     setBusy(zip ? "zip" : "files");
     setProgress(`0 / ${entries.length}`);
     try {
       await downloadEntriesSequential(licenceKey, entries, {
         zip,
+        signal: ac.signal,
         onProgress: (p) => {
           setProgress(
             p.current
@@ -61,8 +72,13 @@ export function SelectionTray({
       });
       flash(zip ? "Zip ready" : "Downloads started");
     } catch (err) {
-      flash(err instanceof Error ? err.message : "Download failed");
+      if (err instanceof DOMException && err.name === "AbortError") {
+        flash("Download cancelled");
+      } else {
+        flash(err instanceof Error ? err.message : "Download failed");
+      }
     } finally {
+      if (abortRef.current === ac) abortRef.current = null;
       setBusy(null);
       setProgress(null);
     }

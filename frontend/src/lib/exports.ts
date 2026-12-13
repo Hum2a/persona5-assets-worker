@@ -2,6 +2,11 @@ import type { AssetEntry, Manifest } from "./types";
 import { encodeAssetPath } from "./api";
 import { formatBytes } from "./format";
 
+/** POSIX single-quoted string; safe against $, backticks, and double quotes. */
+export function shellSingleQuote(value: string): string {
+  return `'${value.replace(/'/g, `'\"'\"'`)}'`;
+}
+
 export function selectionJson(entries: AssetEntry[]): string {
   return JSON.stringify(
     {
@@ -52,7 +57,12 @@ export function packageCodeSnippet(entries: AssetEntry[]): string {
 // NOTE: @hum2a/persona5-assets pull()/CLI cannot yet filter by an explicit
 // key/path/id list — only type/game/category/character/platform/search.
 // Suggested package follow-up: pull({ paths: [...] }) / --paths file.
+import fs from "node:fs/promises";
+import path from "node:path";
 import { find, fileUrl, authHeaders } from "@hum2a/persona5-assets";
+
+const outDir = "p5-selection";
+await fs.mkdir(outDir, { recursive: true });
 
 const selectedIds = ${JSON.stringify(ids, null, 2)};
 
@@ -67,7 +77,9 @@ const entries = selectedIds.map((id) => {
 for (const entry of entries) {
   const res = await fetch(fileUrl(entry), { headers: authHeaders() });
   if (!res.ok) throw new Error(\`HTTP \${res.status} for \${entry.path}\`);
-  // const buf = Buffer.from(await res.arrayBuffer());
+  const buf = Buffer.from(await res.arrayBuffer());
+  await fs.writeFile(path.join(outDir, entry.filename), buf);
+  console.log("wrote", entry.filename, buf.length, "bytes");
 }
 `;
 }
@@ -77,11 +89,14 @@ export function curlLoopSnippet(
   baseUrl = "https://p5.humza.website",
 ): string {
   const items = entries
-    .map((e) => `  "${encodeAssetPath(e.path)}|${e.filename.replace(/"/g, '\\"')}"`)
+    .map(
+      (e) =>
+        `  ${shellSingleQuote(`${encodeAssetPath(e.path)}|${e.filename}`)}`,
+    )
     .join(" \\\n");
   return `# Sequential download of ${entries.length} selected asset(s)
 # Requires P5_ASSETS_KEY. Never commit the key.
-BASE="${baseUrl}"
+BASE=${shellSingleQuote(baseUrl)}
 for spec in \\
 ${items}
 do
@@ -96,7 +111,8 @@ export function suggestedCliNote(entries: AssetEntry[]): string {
   const games = [...new Set(entries.map((e) => e.game).filter(Boolean))];
   const types = [...new Set(entries.map((e) => e.type))];
   const typeFlag = types.length === 1 ? ` --type ${types[0]}` : "";
-  const gameFlag = games.length === 1 ? ` --game "${games[0]}"` : "";
+  const gameFlag =
+    games.length === 1 ? ` --game ${shellSingleQuote(games[0]!)}` : "";
   const total = formatBytes(entries.reduce((n, e) => n + e.bytes, 0));
   return `# @hum2a/persona5-assets has no --paths / id-list pull yet.
 # Closest approximate filter for this selection (${entries.length} files, ${total}):

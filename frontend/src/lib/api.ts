@@ -65,6 +65,7 @@ export async function fetchManifest(licenceKey: string): Promise<Manifest> {
 export async function fetchAssetBlob(
   licenceKey: string,
   path: string,
+  signal?: AbortSignal,
 ): Promise<Blob> {
   if (isMockEnabled(licenceKey)) {
     return mockFileBlob(path);
@@ -72,6 +73,7 @@ export async function fetchAssetBlob(
 
   const res = await fetch(fileUrl(path), {
     headers: authHeaders(licenceKey),
+    signal,
   });
 
   if (res.status === 401) {

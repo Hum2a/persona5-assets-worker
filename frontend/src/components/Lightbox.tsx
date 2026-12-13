@@ -1,39 +1,72 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { AssetEntry } from "../lib/types";
 import { formatBytes } from "../lib/format";
 import { fetchAssetBlob } from "../lib/api";
 import { triggerDownload } from "../lib/exports";
 
+const FOCUSABLE =
+  'a[href],button:not([disabled]),textarea,input,select,[tabindex]:not([tabindex="-1"])';
+
 export function Lightbox({
   asset,
   url,
+  previewState,
   licenceKey,
   selected,
   onClose,
   onCopyPath,
   onToggleSelect,
+  onRetryPreview,
 }: {
   asset: AssetEntry;
   url: string | null;
+  previewState: "idle" | "loading" | "ready" | "error";
   licenceKey: string;
   selected: boolean;
   onClose: () => void;
   onCopyPath: () => void;
   onToggleSelect: () => void;
+  onRetryPreview: () => void;
 }) {
+  const titleId = useId();
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const closeRef = useRef<HTMLButtonElement | null>(null);
   const [downloading, setDownloading] = useState(false);
   const [dlError, setDlError] = useState<string | null>(null);
 
   useEffect(() => {
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+    closeRef.current?.focus();
+
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onClose();
+        return;
+      }
+      if (e.key !== "Tab" || !panelRef.current) return;
+      const nodes = [
+        ...panelRef.current.querySelectorAll<HTMLElement>(FOCUSABLE),
+      ].filter((el) => !el.hasAttribute("disabled") && el.offsetParent !== null);
+      if (!nodes.length) return;
+      const first = nodes[0]!;
+      const last = nodes[nodes.length - 1]!;
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
     };
+
     window.addEventListener("keydown", onKey);
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
       window.removeEventListener("keydown", onKey);
       document.body.style.overflow = prev;
+      previouslyFocused?.focus?.();
     };
   }, [onClose]);
 
@@ -69,15 +102,30 @@ export function Lightbox({
   if (asset.outfit) metaRows.push(["Outfit", asset.outfit]);
 
   return (
-    <div className="lightbox" role="dialog" aria-modal="true" aria-label={asset.filename}>
-      <button type="button" className="lightbox__backdrop" aria-label="Close" onClick={onClose} />
-      <div className="lightbox__panel">
+    <div
+      className="lightbox"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+    >
+      <button
+        type="button"
+        className="lightbox__backdrop"
+        aria-label="Close"
+        onClick={onClose}
+      />
+      <div className="lightbox__panel" ref={panelRef}>
         <header>
           <div>
             <p className="mono">{asset.type}</p>
-            <h3>{asset.filename}</h3>
+            <h3 id={titleId}>{asset.filename}</h3>
           </div>
-          <button type="button" className="slash-btn ghost" onClick={onClose}>
+          <button
+            ref={closeRef}
+            type="button"
+            className="slash-btn ghost"
+            onClick={onClose}
+          >
             <span>Close</span>
           </button>
         </header>
@@ -86,6 +134,21 @@ export function Lightbox({
           <div className="lightbox__media">
             {asset.type === "art" && url ? (
               <img src={url} alt="" />
+            ) : asset.type === "art" && previewState === "error" ? (
+              <div className="lightbox__model">
+                <strong>Preview failed</strong>
+                <p className="lightbox__hint">
+                  Couldn’t load this preview. You can still download the
+                  original with your licence key.
+                </p>
+                <button
+                  type="button"
+                  className="slash-btn ghost"
+                  onClick={onRetryPreview}
+                >
+                  <span>Retry preview</span>
+                </button>
+              </div>
             ) : asset.type === "art" ? (
               <div className="lightbox__model">
                 <strong>Loading preview…</strong>
@@ -109,7 +172,13 @@ export function Lightbox({
               {metaRows.map(([k, v]) => (
                 <div key={k}>
                   <dt>{k}</dt>
-                  <dd className={k === "SHA-256" || k === "Size" ? "mono" : undefined}>{v}</dd>
+                  <dd
+                    className={
+                      k === "SHA-256" || k === "Size" ? "mono" : undefined
+                    }
+                  >
+                    {v}
+                  </dd>
                 </div>
               ))}
               <div>
@@ -121,7 +190,11 @@ export function Lightbox({
               <button type="button" className="slash-btn" onClick={onCopyPath}>
                 <span>Copy path</span>
               </button>
-              <button type="button" className="slash-btn ghost" onClick={onToggleSelect}>
+              <button
+                type="button"
+                className="slash-btn ghost"
+                onClick={onToggleSelect}
+              >
                 <span>{selected ? "Deselect" : "Select"}</span>
               </button>
               <button
@@ -130,7 +203,9 @@ export function Lightbox({
                 disabled={downloading}
                 onClick={() => void downloadOriginal()}
               >
-                <span>{downloading ? "Downloading…" : "Download original"}</span>
+                <span>
+                  {downloading ? "Downloading…" : "Download original"}
+                </span>
               </button>
             </div>
             {dlError ? <p className="lightbox__error">{dlError}</p> : null}
@@ -208,6 +283,9 @@ export function Lightbox({
           text-align: center;
           padding: 2rem 1rem;
           max-width: 28rem;
+          display: grid;
+          gap: 0.75rem;
+          justify-items: center;
         }
         .lightbox__model strong {
           font-family: var(--font-display);
@@ -216,7 +294,7 @@ export function Lightbox({
           color: var(--p5-red);
         }
         .lightbox__hint {
-          margin: 0.8rem 0 0;
+          margin: 0;
           color: var(--p5-muted);
           line-height: 1.4;
           font-size: 0.9rem;

@@ -21,14 +21,14 @@ export async function downloadEntriesSequential(
 ): Promise<void> {
   const total = entries.length;
   const files: Record<string, Uint8Array> = {};
-  const usedNames = new Map<string, number>();
+  const usedNames = new Set<string>();
 
   for (let i = 0; i < entries.length; i += 1) {
     if (opts.signal?.aborted) throw new DOMException("Aborted", "AbortError");
     const entry = entries[i];
     opts.onProgress?.({ done: i, total, current: entry.filename });
 
-    const blob = await fetchAssetBlob(licenceKey, entry.path);
+    const blob = await fetchAssetBlob(licenceKey, entry.path, opts.signal);
     const buf = new Uint8Array(await blob.arrayBuffer());
 
     if (opts.zip) {
@@ -36,13 +36,16 @@ export async function downloadEntriesSequential(
       files[zipPath] = buf;
     } else {
       const name = uniqueName(entry.filename, usedNames);
-      triggerDownload(name, new Blob([buf], { type: blob.type || "application/octet-stream" }));
-      // Give the browser a beat between multiple downloads.
-      await wait(120);
+      triggerDownload(
+        name,
+        new Blob([buf], { type: blob.type || "application/octet-stream" }),
+      );
+      await wait(120, opts.signal);
     }
   }
 
   if (opts.zip) {
+    if (opts.signal?.aborted) throw new DOMException("Aborted", "AbortError");
     opts.onProgress?.({ done: total, total, current: "Zipping…" });
     const zipped = zipSync(files, { level: 6 });
     triggerDownload(
@@ -54,15 +57,39 @@ export async function downloadEntriesSequential(
   opts.onProgress?.({ done: total, total });
 }
 
-function uniqueName(name: string, used: Map<string, number>): string {
-  const count = used.get(name) ?? 0;
-  used.set(name, count + 1);
-  if (count === 0) return name;
+/** Ensure every emitted name is unique, including collision with prior suffixes. */
+function uniqueName(name: string, used: Set<string>): string {
+  if (!used.has(name)) {
+    used.add(name);
+    return name;
+  }
   const dot = name.lastIndexOf(".");
-  if (dot <= 0) return `${name} (${count + 1})`;
-  return `${name.slice(0, dot)} (${count + 1})${name.slice(dot)}`;
+  const stem = dot > 0 ? name.slice(0, dot) : name;
+  const ext = dot > 0 ? name.slice(dot) : "";
+  let n = 2;
+  let candidate = `${stem} (${n})${ext}`;
+  while (used.has(candidate)) {
+    n += 1;
+    candidate = `${stem} (${n})${ext}`;
+  }
+  used.add(candidate);
+  return candidate;
 }
 
-function wait(ms: number): Promise<void> {
-  return new Promise((resolve) => window.setTimeout(resolve, ms));
+function wait(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new DOMException("Aborted", "AbortError"));
+      return;
+    }
+    const id = window.setTimeout(resolve, ms);
+    signal?.addEventListener(
+      "abort",
+      () => {
+        window.clearTimeout(id);
+        reject(new DOMException("Aborted", "AbortError"));
+      },
+      { once: true },
+    );
+  });
 }

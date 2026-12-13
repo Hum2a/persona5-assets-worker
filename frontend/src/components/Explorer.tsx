@@ -44,10 +44,14 @@ export function Explorer() {
   const [toast, setToast] = useState<string | null>(null);
   const [lightbox, setLightbox] = useState<AssetEntry | null>(null);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
+  const [lightboxPreview, setLightboxPreview] = useState<
+    "idle" | "loading" | "ready" | "error"
+  >("idle");
+  const [previewNonce, setPreviewNonce] = useState(0);
   const [selectedPaths, setSelectedPaths] = useState<string[]>(() =>
     loadSelectionPaths(),
   );
-  const lastToggleIndex = useRef<number | null>(null);
+  const lastTogglePath = useRef<string | null>(null);
 
   const deferredQ = useDeferredValue(filters.q);
   const selectedSet = useMemo(() => new Set(selectedPaths), [selectedPaths]);
@@ -89,27 +93,42 @@ export function Explorer() {
   useEffect(() => {
     let revoked: string | null = null;
     let cancelled = false;
+    const ac = new AbortController();
 
     async function load() {
       setLightboxUrl(null);
-      if (!lightbox || !activeKey || lightbox.type !== "art") return;
+      if (!lightbox || !activeKey) {
+        setLightboxPreview("idle");
+        return;
+      }
+      if (lightbox.type !== "art") {
+        setLightboxPreview("idle");
+        return;
+      }
+      setLightboxPreview("loading");
       try {
-        const blob = await fetchAssetBlob(activeKey, lightbox.path);
+        const blob = await fetchAssetBlob(activeKey, lightbox.path, ac.signal);
         if (cancelled) return;
         const url = URL.createObjectURL(blob);
         revoked = url;
         setLightboxUrl(url);
-      } catch {
-        if (!cancelled) setLightboxUrl(null);
+        setLightboxPreview("ready");
+      } catch (err) {
+        if (cancelled || (err instanceof DOMException && err.name === "AbortError")) {
+          return;
+        }
+        setLightboxUrl(null);
+        setLightboxPreview("error");
       }
     }
 
     void load();
     return () => {
       cancelled = true;
+      ac.abort();
       if (revoked) URL.revokeObjectURL(revoked);
     };
-  }, [lightbox, activeKey]);
+  }, [lightbox, activeKey, previewNonce]);
 
   const games = useMemo(
     () => uniqueSorted(manifest?.assets.map((a) => a.game) ?? []),
@@ -189,7 +208,7 @@ export function Explorer() {
     setActiveKey(trimmed);
     saveLicenceKey(trimmed);
     setFilters(emptyFilters);
-    lastToggleIndex.current = null;
+    lastTogglePath.current = null;
   }
 
   function lock() {
@@ -214,9 +233,13 @@ export function Explorer() {
     const asset = filtered[index];
     if (!asset) return;
 
-    if (shiftKey && lastToggleIndex.current != null) {
-      const start = Math.min(lastToggleIndex.current, index);
-      const end = Math.max(lastToggleIndex.current, index);
+    const anchorIndex = lastTogglePath.current
+      ? filtered.findIndex((a) => a.path === lastTogglePath.current)
+      : -1;
+
+    if (shiftKey && anchorIndex >= 0) {
+      const start = Math.min(anchorIndex, index);
+      const end = Math.max(anchorIndex, index);
       const range = filtered.slice(start, end + 1).map((a) => a.path);
       const shouldSelect = !selectedSet.has(asset.path);
       setPaths(
@@ -231,7 +254,7 @@ export function Explorer() {
           : [...selectedPaths, asset.path],
       );
     }
-    lastToggleIndex.current = index;
+    lastTogglePath.current = asset.path;
   }
 
   function selectAllFiltered() {
@@ -409,10 +432,12 @@ export function Explorer() {
         <Lightbox
           asset={lightbox}
           url={lightboxUrl}
+          previewState={lightboxPreview}
           licenceKey={activeKey}
           selected={selectedSet.has(lightbox.path)}
           onClose={() => setLightbox(null)}
           onCopyPath={() => void copyPath(lightbox.path)}
+          onRetryPreview={() => setPreviewNonce((n) => n + 1)}
           onToggleSelect={() => {
             const idx = filtered.findIndex((a) => a.path === lightbox.path);
             if (idx >= 0) toggleAt(idx, false);
@@ -422,6 +447,7 @@ export function Explorer() {
                   ? selectedPaths.filter((p) => p !== lightbox.path)
                   : [...selectedPaths, lightbox.path],
               );
+              lastTogglePath.current = lightbox.path;
             }
           }}
         />

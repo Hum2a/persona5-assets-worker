@@ -117,9 +117,18 @@ export function Hero({ health }: { health: HealthStatus | null }) {
           background: var(--p5-red);
           padding: 0.7rem;
           clip-path: var(--jagged);
-          transform: rotate(-2deg);
           box-shadow: 16px 18px 0 #000;
-          animation: rise-in 900ms 280ms var(--ease-out) both;
+          animation: calling-card-in 900ms 280ms var(--ease-out) both;
+        }
+        @keyframes calling-card-in {
+          from {
+            opacity: 0;
+            transform: translateY(28px) rotate(-2deg);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0) rotate(-2deg);
+          }
         }
         .calling-card__inner {
           position: relative;
@@ -177,7 +186,16 @@ export function Hero({ health }: { health: HealthStatus | null }) {
           }
           .calling-card {
             justify-self: end;
-            transform: rotate(-3deg) translateY(0.5rem);
+          }
+          @keyframes calling-card-in {
+            from {
+              opacity: 0;
+              transform: translateY(28px) rotate(-3deg);
+            }
+            to {
+              opacity: 1;
+              transform: translateY(0.5rem) rotate(-3deg);
+            }
           }
         }
       `}</style>
