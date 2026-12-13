@@ -1,3 +1,5 @@
+// Live smoke against workers.dev (also served at https://p5.humza.website).
+// Requires gitignored LICENCE_KEY.txt and a local persona5-assets manifest path below.
 import fs from "node:fs"; import crypto from "node:crypto";
 const K = fs.readFileSync(new URL("../LICENCE_KEY.txt", import.meta.url), "utf8").trim();
 const B = "https://persona5-assets-api.humzab.workers.dev";

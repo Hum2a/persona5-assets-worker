@@ -1,4 +1,6 @@
-// One-off uploader: hashes every asset, adds sha256 to manifest.json, uploads to R2 via the Worker's temporary admin route.
+// Historical one-off uploader (Humza machine paths). Hashed every asset, wrote sha256 into
+// manifest.json, and PUT to R2 via a temporary Worker /v1/admin/upload route that no longer exists.
+// Prefer `npx wrangler r2 object put` (or dashboard) for new uploads — do not re-enable admin routes.
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
