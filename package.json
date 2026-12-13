@@ -1,10 +1,13 @@
 {
   "name": "persona5-assets-worker",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "scripts": {
-    "deploy": "wrangler deploy",
-    "dev": "wrangler dev"
+    "build:ui": "npm --prefix frontend run build",
+    "dev:ui": "npm --prefix frontend run dev",
+    "deploy": "npm run build:ui && wrangler deploy",
+    "dev": "npm run build:ui && wrangler dev",
+    "typecheck:ui": "npm --prefix frontend run build --if-present"
   },
   "devDependencies": {
     "wrangler": "^4.173.1"
