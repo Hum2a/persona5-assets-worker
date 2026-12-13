@@ -1,0 +1,15 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "persona5-assets-api",
+  "main": "src/index.js",
+  "account_id": "e6d408ebc85e159e6e22ee963641d342",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "persona5-assets" }],
+  "ratelimits": [
+    { "name": "API_LIMITER", "namespace_id": "5101", "simple": { "limit": 1000, "period": 60 } },
+    { "name": "AUTH_FAIL_LIMITER", "namespace_id": "5102", "simple": { "limit": 20, "period": 60 } }
+  ]
+}

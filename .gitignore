@@ -1,0 +1,20 @@
+node_modules/
+.wrangler/
+LICENCE_KEY.txt
+UPLOAD_KEY.txt
+.dev.vars
+
+# Build output, caches and secrets
+docs/.vitepress/dist/
+docs/.vitepress/cache/
+docs/.vitepress/data/
+docs/.wrangler/
+LICENCE_KEY.txt
+UPLOAD_KEY.txt
+.dev.vars
+upload.log
+assets/
+node_modules/
+.wrangler/
+*.tgz
+manifest.v1.backup.json
