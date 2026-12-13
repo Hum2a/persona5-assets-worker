@@ -18,3 +18,8 @@ node_modules/
 .wrangler/
 *.tgz
 manifest.v1.backup.json
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/

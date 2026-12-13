@@ -1,4 +1,5 @@
 // persona5-assets-api: licence-gated access to the private persona5-assets R2 bucket.
+// `/` serves the Phantom Thieves UI (Workers static assets). API lives under `/v1/*`.
 const enc = new TextEncoder();
 
 async function keyMatches(provided, expected) {
@@ -62,11 +63,16 @@ export default {
     const url = new URL(request.url);
     const ip = request.headers.get("cf-connecting-ip") || "unknown";
 
-    if (url.pathname === "/" || url.pathname === "/health") {
+    // Public liveness only. The marketing UI is served from the ASSETS binding at `/`.
+    if (url.pathname === "/health") {
       return json(200, { ok: true, service: "persona5-assets-api" });
     }
 
-
+    // Non-API traffic should be handled by static assets (see wrangler `assets.run_worker_first`).
+    if (!url.pathname.startsWith("/v1/")) {
+      if (env.ASSETS) return env.ASSETS.fetch(request);
+      return json(404, { error: "Not found" });
+    }
 
     const token = bearer(request);
     if (!(await keyMatches(token, env.LICENCE_KEY))) {

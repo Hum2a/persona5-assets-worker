@@ -6,7 +6,26 @@
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
   "preview_urls": false,
-  "observability": { "enabled": true },
+  "observability": {
+    "enabled": true,
+    "traces": { "enabled": true }
+  },
+  // Custom domain on zone humza.website (same Cloudflare account).
+  // workers.dev URL stays enabled via workers_dev: true.
+  "routes": [
+    {
+      "pattern": "p5.humza.website",
+      "custom_domain": true
+    }
+  ],
+  // Built SPA from `npm run build:ui` (frontend/dist).
+  "assets": {
+    "directory": "./frontend/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    // API + health always hit the Worker; everything else is static-first.
+    "run_worker_first": ["/v1/*", "/health"]
+  },
   "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "persona5-assets" }],
   "ratelimits": [
     { "name": "API_LIMITER", "namespace_id": "5101", "simple": { "limit": 1000, "period": 60 } },
